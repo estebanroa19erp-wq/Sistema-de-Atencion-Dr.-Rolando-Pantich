@@ -485,12 +485,14 @@
             container.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">Cargando horarios...</p>';
             let slots=[];
             try{const r=await fetch(BOT_URL+'/api/slots?fecha='+state.selectedDay.fecha);const d=await r.json();if(d.ok)slots=d.slots;}catch{}
-            if(!slots.length){for(let h=CONFIG.HORA_INICIO;h<CONFIG.HORA_FIN;h++){if(Math.random()>0.3)slots.push(String(h).padStart(2,'0')+':00');}}
+            if(!slots.length){
+                container.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">No hay horarios disponibles para este día.</p>';
+                return;
+            }
             let html='';
-            for(let h=CONFIG.HORA_INICIO;h<CONFIG.HORA_FIN;h++){
-                const horaStr=String(h).padStart(2,'0')+':00';
-                const disp=slots.includes(horaStr);
-                html+=`<button class="slot-btn ${disp?'':'disabled'}" onclick="seleccionarHora('${horaStr}',this)" ${disp?'':'disabled'}><span class="slot-time">${horaStr}</span><span style="font-size:11px">${disp?'Disponible':'Ocupado'}</span></button>`;
+            for(const s of slots){
+                const hora=s.hora||s;
+                html+=`<button class="slot-btn" onclick="seleccionarHora('${hora}',this)"><span class="slot-time">${hora}</span><span style="font-size:11px">Disponible</span></button>`;
             }
             container.innerHTML=html;
         }
