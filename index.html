@@ -612,6 +612,12 @@
                 container.innerHTML=`<p style="text-align:center;color:var(--gray);padding:20px">${error?'Error al cargar horarios. Intentá de nuevo.':'No hay horarios disponibles para este día.'}</p>`;
                 return;
             }
+            // Sincronizar badge del día con conteo real de horarios
+            const activeBadge=document.querySelector('.day-card.active .day-slots');
+            if(activeBadge){
+                activeBadge.textContent=slots.length+' cupo'+(slots.length!==1?'s':'');
+                activeBadge.className='day-slots'+(slots.length<=2?' low':'');
+            }
             let html='';
             for(const s of slots){
                 const hora=s.hora||s;
