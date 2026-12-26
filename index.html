@@ -541,11 +541,12 @@
             document.querySelectorAll('.day-card').forEach(c=>c.classList.remove('active'));
             const card=el.closest('.day-card')||el;
             card.classList.add('active');
+            card.style.pointerEvents='none'; // evitar doble click durante carga
             state.selectedDay={fecha,nombre};
             const ss=document.getElementById('slotsSection');
             ss.classList.remove('hidden');
             ss.classList.add('active');
-            generarHorarios();
+            generarHorarios().finally(()=>{ card.style.pointerEvents=''; });
             setTimeout(()=>document.getElementById('slotsSection').scrollIntoView({behavior:'smooth'}),100);
         }
 
@@ -555,14 +556,14 @@
             let slots=[];
             try{const r=await fetch(BOT_URL+'/api/slots?fecha='+state.selectedDay.fecha);const d=await r.json();if(d.ok)slots=d.slots;}catch{}
             if(!slots.length){
-                container.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">Este día ya no tiene horarios disponibles.</p>';
-                // Marcar el día como lleno en el grid
-                document.querySelectorAll('.day-card.active').forEach(c=>{
-                    c.style.opacity='0.5';c.style.cursor='not-allowed';
-                    c.onclick=null;
-                    const badge=c.querySelector('.day-slots');
-                    if(badge){badge.textContent='Sin cupos';badge.style.background='#E74C3C';}
-                });
+                // Remover día del grid — no mostrar días sin slots reales
+                document.querySelectorAll('.day-card.active').forEach(c=>c.remove());
+                document.getElementById('slotsSection').classList.add('hidden');
+                // Si no quedan días en el grid mostrar mensaje de mes vacío
+                const grid=document.getElementById('daysGrid');
+                if(grid&&!grid.querySelector('.day-card')){
+                    grid.innerHTML='<p style="grid-column:1/-1;text-align:center;color:var(--gray);padding:20px">No quedan turnos disponibles en este mes.</p>';
+                }
                 return;
             }
             let html='';
