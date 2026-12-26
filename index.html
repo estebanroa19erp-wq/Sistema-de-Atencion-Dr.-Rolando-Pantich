@@ -511,14 +511,25 @@
             monthsGrid.innerHTML=html||'<p style="text-align:center;color:var(--gray);padding:20px">No hay turnos disponibles en los próximos meses.</p>';
         }
 
-        function mostrarDiasMes(key,nombre){
+        async function mostrarDiasMes(key,nombre){
             document.getElementById('mesesView').classList.add('hidden');
             document.getElementById('diasView').classList.remove('hidden');
             document.getElementById('mesSeleccionadoLabel').textContent=nombre;
-            const dias=allDias.filter(d=>d.fecha.startsWith(key)&&(d.cupos||0)>0);
+            document.getElementById('slotsSection').classList.add('hidden');
+            const grid=document.getElementById('daysGrid');
+            grid.innerHTML='<p style="grid-column:1/-1;text-align:center;color:var(--gray);padding:20px">Verificando disponibilidad...</p>';
+            const candidatos=allDias.filter(d=>d.fecha.startsWith(key)&&(d.cupos||0)>0);
+            // Verificar slots reales en paralelo antes de mostrar cualquier día
+            const verificados=await Promise.all(candidatos.map(async d=>{
+                try{
+                    const r=await fetch(BOT_URL+'/api/slots?fecha='+d.fecha);
+                    const j=await r.json();
+                    return j.ok&&j.slots&&j.slots.length>0?d:null;
+                }catch{return null;}
+            }));
+            const dias=verificados.filter(Boolean);
             if(!dias.length){
-                document.getElementById('daysGrid').innerHTML='<p style="grid-column:1/-1;text-align:center;color:var(--gray);padding:20px">No hay turnos disponibles en este mes.</p>';
-                document.getElementById('slotsSection').classList.add('hidden');
+                grid.innerHTML='<p style="grid-column:1/-1;text-align:center;color:var(--gray);padding:20px">No hay turnos disponibles en este mes.</p>';
                 return;
             }
             let html='';
@@ -527,8 +538,7 @@
                 const fechaLabel=new Date(d.fecha+'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short'});
                 html+=`<div class="day-card" onclick="seleccionarDia('${d.fecha}','${d.nombre}',this)"><div class="day-name">${d.nombre}</div><div class="day-date">${fechaLabel}</div><span class="day-slots${cupos<=2?' low':''}">${cupos} cupo${cupos!==1?'s':''}</span></div>`;
             }
-            document.getElementById('daysGrid').innerHTML=html;
-            document.getElementById('slotsSection').classList.add('hidden');
+            grid.innerHTML=html;
         }
 
         function volverAMeses(){
