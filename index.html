@@ -25,6 +25,16 @@
         .section{background:white;border-radius:var(--radius);padding:20px;margin-bottom:20px;box-shadow:var(--shadow)}
         .section-title{font-size:16px;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:8px}
         .question-number{width:28px;height:28px;background:var(--primary);color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+        .months-grid{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+        .month-btn{background:var(--light-gray);border:2px solid transparent;border-radius:10px;padding:14px 18px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;transition:all 0.2s;color:var(--dark)}
+        .month-btn:hover{border-color:var(--primary);background:#E8F8F5}
+        .month-btn.active{background:var(--primary);color:white;border-color:var(--primary-dark)}
+        .month-btn.empty{opacity:0.45;cursor:not-allowed}
+        .month-cupos{font-size:12px;padding:3px 10px;border-radius:12px;background:rgba(0,0,0,0.1);font-weight:500}
+        .month-btn.active .month-cupos{background:rgba(255,255,255,0.25)}
+        .days-header{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+        .back-to-months{background:none;border:none;color:var(--primary);cursor:pointer;font-size:13px;font-weight:600;padding:4px 8px;border-radius:6px;display:flex;align-items:center;gap:4px}
+        .back-to-months:hover{background:#E8F8F5}
         .days-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px}
         .day-card{background:var(--light-gray);border:2px solid transparent;border-radius:8px;padding:16px;text-align:center;cursor:pointer;transition:all 0.3s}
         .day-card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
@@ -236,7 +246,18 @@
         <!-- CALENDARIO -->
         <section class="section hidden" id="calendarioSection">
             <h2 class="section-title"><i class="fas fa-calendar-alt" style="color:var(--primary)"></i> Seleccionar Día</h2>
-            <div class="days-grid" id="daysGrid"></div>
+            <!-- Vista meses -->
+            <div id="mesesView">
+                <div class="months-grid" id="monthsGrid"></div>
+            </div>
+            <!-- Vista días del mes seleccionado -->
+            <div id="diasView" class="hidden">
+                <div class="days-header">
+                    <button class="back-to-months" onclick="volverAMeses()"><i class="fas fa-arrow-left"></i> Otros meses</button>
+                    <span id="mesSeleccionadoLabel" style="font-size:14px;font-weight:600;color:var(--dark)"></span>
+                </div>
+                <div class="days-grid" id="daysGrid"></div>
+            </div>
         </section>
 
         <section class="section slots-container hidden" id="slotsSection">
@@ -450,22 +471,65 @@
             document.getElementById('calendarioSection').scrollIntoView({behavior:'smooth'});
         }
 
+        let allDias=[];
+
         async function generarDias(){
-            const container=document.getElementById('daysGrid');
-            container.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">Cargando disponibilidad...</p>';
-            let dias=[];
-            try{const r=await fetch(BOT_URL+'/api/dias');const d=await r.json();if(d.ok)dias=d.dias;}catch{}
-            if(!dias.length){
-                const hoy=new Date();let fecha=new Date(hoy),gen=0;
-                while(gen<6){fecha.setDate(fecha.getDate()+1);const diaSem=fecha.getDay();if(CONFIG.DIAS_ATENCION.includes(diaSem)){dias.push({fecha:fecha.toISOString().split('T')[0],nombre:diaSem===2?'Martes':'Jueves',cupos:Math.floor(Math.random()*5)+1});gen++;}}
+            const monthsGrid=document.getElementById('monthsGrid');
+            monthsGrid.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">Cargando disponibilidad...</p>';
+            allDias=[];
+            try{const r=await fetch(BOT_URL+'/api/dias?meses=3');const d=await r.json();if(d.ok)allDias=d.dias;}catch{}
+            if(!allDias.length){
+                const hoy=new Date();const lim=new Date(hoy);lim.setMonth(lim.getMonth()+3);
+                const f=new Date(hoy);f.setDate(f.getDate()+1);
+                while(f<=lim){const ds=f.getDay();if(CONFIG.DIAS_ATENCION.includes(ds)){allDias.push({fecha:f.toISOString().split('T')[0],nombre:ds===2?'Martes':'Jueves',cupos:Math.floor(Math.random()*5)+1});}f.setDate(f.getDate()+1);}
             }
+            renderMeses();
+        }
+
+        function renderMeses(){
+            const monthsGrid=document.getElementById('monthsGrid');
+            document.getElementById('mesesView').classList.remove('hidden');
+            document.getElementById('diasView').classList.add('hidden');
+            const mesesMap={};
+            for(const d of allDias){
+                const key=d.fecha.substring(0,7);
+                if(!mesesMap[key])mesesMap[key]={key,cupos:0,dias:[]};
+                mesesMap[key].cupos+=d.cupos;
+                mesesMap[key].dias.push(d);
+            }
+            const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+            let html='';
+            for(const [key,m] of Object.entries(mesesMap)){
+                const [y,mo]=key.split('-');
+                const nombre=`${MESES[parseInt(mo)-1]} ${y}`;
+                const empty=m.cupos===0;
+                html+=`<button class="month-btn${empty?' empty':''}" ${empty?'disabled':''} onclick="mostrarDiasMes('${key}','${nombre}')">
+                    <span>📆 ${nombre}</span>
+                    <span class="month-cupos">${empty?'Sin turnos':m.cupos+' turnos disponibles'}</span>
+                </button>`;
+            }
+            monthsGrid.innerHTML=html||'<p style="text-align:center;color:var(--gray);padding:20px">No hay turnos disponibles en los próximos meses.</p>';
+        }
+
+        function mostrarDiasMes(key,nombre){
+            document.getElementById('mesesView').classList.add('hidden');
+            document.getElementById('diasView').classList.remove('hidden');
+            document.getElementById('mesSeleccionadoLabel').textContent=nombre;
+            const dias=allDias.filter(d=>d.fecha.startsWith(key));
             let html='';
             for(const d of dias){
                 const cupos=d.cupos||0;const lleno=cupos===0;
                 const fechaLabel=new Date(d.fecha+'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short'});
                 html+=`<div class="day-card${lleno?' disabled':''}" onclick="${lleno?'':(`seleccionarDia('${d.fecha}','${d.nombre}',this)`)}" style="${lleno?'opacity:.5;cursor:not-allowed':''}"><div class="day-name">${d.nombre}</div><div class="day-date">${fechaLabel}</div><span class="day-slots${cupos<=2?' low':''}">${lleno?'Sin cupos':cupos+' cupo'+(cupos!==1?'s':'')}</span></div>`;
             }
-            container.innerHTML=html;
+            document.getElementById('daysGrid').innerHTML=html;
+            document.getElementById('slotsSection').classList.add('hidden');
+        }
+
+        function volverAMeses(){
+            document.getElementById('diasView').classList.add('hidden');
+            document.getElementById('mesesView').classList.remove('hidden');
+            document.getElementById('slotsSection').classList.add('hidden');
         }
 
         function seleccionarDia(fecha,nombre,el){
