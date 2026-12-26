@@ -515,12 +515,17 @@
             document.getElementById('mesesView').classList.add('hidden');
             document.getElementById('diasView').classList.remove('hidden');
             document.getElementById('mesSeleccionadoLabel').textContent=nombre;
-            const dias=allDias.filter(d=>d.fecha.startsWith(key));
+            const dias=allDias.filter(d=>d.fecha.startsWith(key)&&(d.cupos||0)>0);
+            if(!dias.length){
+                document.getElementById('daysGrid').innerHTML='<p style="grid-column:1/-1;text-align:center;color:var(--gray);padding:20px">No hay turnos disponibles en este mes.</p>';
+                document.getElementById('slotsSection').classList.add('hidden');
+                return;
+            }
             let html='';
             for(const d of dias){
-                const cupos=d.cupos||0;const lleno=cupos===0;
+                const cupos=d.cupos||0;
                 const fechaLabel=new Date(d.fecha+'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short'});
-                html+=`<div class="day-card${lleno?' disabled':''}" onclick="${lleno?'':(`seleccionarDia('${d.fecha}','${d.nombre}',this)`)}" style="${lleno?'opacity:.5;cursor:not-allowed':''}"><div class="day-name">${d.nombre}</div><div class="day-date">${fechaLabel}</div><span class="day-slots${cupos<=2?' low':''}">${lleno?'Sin cupos':cupos+' cupo'+(cupos!==1?'s':'')}</span></div>`;
+                html+=`<div class="day-card" onclick="seleccionarDia('${d.fecha}','${d.nombre}',this)"><div class="day-name">${d.nombre}</div><div class="day-date">${fechaLabel}</div><span class="day-slots${cupos<=2?' low':''}">${cupos} cupo${cupos!==1?'s':''}</span></div>`;
             }
             document.getElementById('daysGrid').innerHTML=html;
             document.getElementById('slotsSection').classList.add('hidden');
@@ -550,7 +555,14 @@
             let slots=[];
             try{const r=await fetch(BOT_URL+'/api/slots?fecha='+state.selectedDay.fecha);const d=await r.json();if(d.ok)slots=d.slots;}catch{}
             if(!slots.length){
-                container.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">No hay horarios disponibles para este día.</p>';
+                container.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">Este día ya no tiene horarios disponibles.</p>';
+                // Marcar el día como lleno en el grid
+                document.querySelectorAll('.day-card.active').forEach(c=>{
+                    c.style.opacity='0.5';c.style.cursor='not-allowed';
+                    c.onclick=null;
+                    const badge=c.querySelector('.day-slots');
+                    if(badge){badge.textContent='Sin cupos';badge.style.background='#E74C3C';}
+                });
                 return;
             }
             let html='';
