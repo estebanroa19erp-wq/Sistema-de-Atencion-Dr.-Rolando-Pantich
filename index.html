@@ -369,7 +369,7 @@
 
     <script>
         const BOT_URL='https://sparkling-lake-e9b6.repantich.workers.dev';
-        const CONFIG={DIAS_ATENCION:[2,4],HORA_INICIO:17,HORA_FIN:22};
+        const CONFIG={DIAS_ATENCION:[2,4],HORA_INICIO:17,HORA_FIN:22,MAX_YEAR:2050};
         let state={
             selectedDay:null,
             selectedSlot:null,
@@ -475,23 +475,48 @@
 
         async function generarDias(){
             const monthsGrid=document.getElementById('monthsGrid');
-            monthsGrid.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">Verificando disponibilidad...</p>';
+            monthsGrid.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">Cargando disponibilidad...</p>';
             allDias=[];
-            try{const r=await fetch(BOT_URL+'/api/dias?meses=3');const d=await r.json();if(d.ok)allDias=d.dias;}catch{}
-            if(!allDias.length){
-                const hoy=new Date();const lim=new Date(hoy);lim.setMonth(lim.getMonth()+3);
-                const f=new Date(hoy);f.setDate(f.getDate()+1);
-                while(f<=lim){const ds=f.getDay();if(CONFIG.DIAS_ATENCION.includes(ds)){allDias.push({fecha:f.toISOString().split('T')[0],nombre:ds===2?'Martes':'Jueves',cupos:Math.floor(Math.random()*5)+1});}f.setDate(f.getDate()+1);}
+
+            // 1. Generar TODOS los martes/jueves desde mañana hasta MAX_YEAR localmente
+            const NOMBRES=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+            const hoy=new Date(); hoy.setHours(0,0,0,0);
+            const lim=new Date(CONFIG.MAX_YEAR,11,31);
+            const f=new Date(hoy); f.setDate(f.getDate()+1);
+            const todasLasFechas=new Set();
+            const generadas=[];
+            while(f<=lim){
+                const ds=f.getDay();
+                if(CONFIG.DIAS_ATENCION.includes(ds)){
+                    const fecha=f.toISOString().split('T')[0];
+                    todasLasFechas.add(fecha);
+                    generadas.push({fecha,nombre:NOMBRES[ds],cupos:5});
+                }
+                f.setDate(f.getDate()+1);
             }
-            // Pre-verificar slots reales en paralelo para todos los días
-            const verificados=await Promise.all(allDias.map(async d=>{
-                try{
-                    const r=await fetch(BOT_URL+'/api/slots?fecha='+d.fecha);
-                    const j=await r.json();
-                    return j.ok&&j.slots&&j.slots.length>0?{...d,cupos:j.slots.length}:null;
-                }catch{return null;}
-            }));
-            allDias=verificados.filter(Boolean);
+
+            // 2. Consultar al bot las fechas BLOQUEADAS/OCUPADAS (próximos 24 meses con detalle)
+            const fechasDisponiblesBot=new Set();
+            try{
+                const r=await fetch(BOT_URL+'/api/dias?meses=24');
+                const d=await r.json();
+                if(d.ok&&d.dias.length){
+                    d.dias.forEach(x=>fechasDisponiblesBot.add(x.fecha));
+                    // Para fechas con info del bot, usar su conteo de cupos
+                    const mapaBot={}; d.dias.forEach(x=>{mapaBot[x.fecha]=x.cupos;});
+                    // Dentro del rango del bot (24 meses): mostrar solo las que el bot confirma disponibles
+                    const limite24=new Date(hoy); limite24.setMonth(limite24.getMonth()+24);
+                    allDias=generadas.filter(x=>{
+                        const fd=new Date(x.fecha+'T12:00:00');
+                        if(fd<=limite24) return fechasDisponiblesBot.has(x.fecha);
+                        return true; // más allá de 24 meses: mostrar todo (sin bloques aún)
+                    }).map(x=>({...x,cupos:fechasDisponiblesBot.has(x.fecha)?mapaBot[x.fecha]||x.cupos:x.cupos}));
+                } else {
+                    allDias=generadas; // bot sin datos: mostrar todo
+                }
+            }catch{
+                allDias=generadas; // bot caído: mostrar todo
+            }
             renderMeses();
         }
 
