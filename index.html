@@ -563,17 +563,10 @@
         async function generarHorarios(){
             const container=document.getElementById('slotsGrid');
             container.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">Cargando horarios...</p>';
-            let slots=[];
-            try{const r=await fetch(BOT_URL+'/api/slots?fecha='+state.selectedDay.fecha);const d=await r.json();if(d.ok)slots=d.slots;}catch{}
-            if(!slots.length){
-                // Remover día del grid — no mostrar días sin slots reales
-                document.querySelectorAll('.day-card.active').forEach(c=>c.remove());
-                document.getElementById('slotsSection').classList.add('hidden');
-                // Si no quedan días en el grid mostrar mensaje de mes vacío
-                const grid=document.getElementById('daysGrid');
-                if(grid&&!grid.querySelector('.day-card')){
-                    grid.innerHTML='<p style="grid-column:1/-1;text-align:center;color:var(--gray);padding:20px">No quedan turnos disponibles en este mes.</p>';
-                }
+            let slots=[], error=false;
+            try{const r=await fetch(BOT_URL+'/api/slots?fecha='+state.selectedDay.fecha);const d=await r.json();if(d.ok)slots=d.slots;else error=true;}catch{error=true;}
+            if(error||!slots.length){
+                container.innerHTML=`<p style="text-align:center;color:var(--gray);padding:20px">${error?'Error al cargar horarios. Intentá de nuevo.':'No hay horarios disponibles para este día.'}</p>`;
                 return;
             }
             let html='';
