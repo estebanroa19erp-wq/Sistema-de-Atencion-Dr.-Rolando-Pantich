@@ -475,7 +475,7 @@
 
         async function generarDias(){
             const monthsGrid=document.getElementById('monthsGrid');
-            monthsGrid.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">Cargando disponibilidad...</p>';
+            monthsGrid.innerHTML='<p style="text-align:center;color:var(--gray);padding:20px">Verificando disponibilidad...</p>';
             allDias=[];
             try{const r=await fetch(BOT_URL+'/api/dias?meses=3');const d=await r.json();if(d.ok)allDias=d.dias;}catch{}
             if(!allDias.length){
@@ -483,6 +483,15 @@
                 const f=new Date(hoy);f.setDate(f.getDate()+1);
                 while(f<=lim){const ds=f.getDay();if(CONFIG.DIAS_ATENCION.includes(ds)){allDias.push({fecha:f.toISOString().split('T')[0],nombre:ds===2?'Martes':'Jueves',cupos:Math.floor(Math.random()*5)+1});}f.setDate(f.getDate()+1);}
             }
+            // Pre-verificar slots reales en paralelo para todos los días
+            const verificados=await Promise.all(allDias.map(async d=>{
+                try{
+                    const r=await fetch(BOT_URL+'/api/slots?fecha='+d.fecha);
+                    const j=await r.json();
+                    return j.ok&&j.slots&&j.slots.length>0?{...d,cupos:j.slots.length}:null;
+                }catch{return null;}
+            }));
+            allDias=verificados.filter(Boolean);
             renderMeses();
         }
 
@@ -511,23 +520,13 @@
             monthsGrid.innerHTML=html||'<p style="text-align:center;color:var(--gray);padding:20px">No hay turnos disponibles en los próximos meses.</p>';
         }
 
-        async function mostrarDiasMes(key,nombre){
+        function mostrarDiasMes(key,nombre){
             document.getElementById('mesesView').classList.add('hidden');
             document.getElementById('diasView').classList.remove('hidden');
             document.getElementById('mesSeleccionadoLabel').textContent=nombre;
             document.getElementById('slotsSection').classList.add('hidden');
             const grid=document.getElementById('daysGrid');
-            grid.innerHTML='<p style="grid-column:1/-1;text-align:center;color:var(--gray);padding:20px">Verificando disponibilidad...</p>';
-            const candidatos=allDias.filter(d=>d.fecha.startsWith(key)&&(d.cupos||0)>0);
-            // Verificar slots reales en paralelo antes de mostrar cualquier día
-            const verificados=await Promise.all(candidatos.map(async d=>{
-                try{
-                    const r=await fetch(BOT_URL+'/api/slots?fecha='+d.fecha);
-                    const j=await r.json();
-                    return j.ok&&j.slots&&j.slots.length>0?d:null;
-                }catch{return null;}
-            }));
-            const dias=verificados.filter(Boolean);
+            const dias=allDias.filter(d=>d.fecha.startsWith(key));
             if(!dias.length){
                 grid.innerHTML='<p style="grid-column:1/-1;text-align:center;color:var(--gray);padding:20px">No hay turnos disponibles en este mes.</p>';
                 return;
