@@ -553,7 +553,7 @@
                 const nombre=`${MESES[mo-1]} ${currentYear}`;
                 html+=`<button class="month-btn" onclick="mostrarDiasMes('${key}','${nombre}')">
                     <span>📆 ${nombre}</span>
-                    <span class="month-cupos">${m.cupos} turnos disponibles</span>
+                    <span class="month-cupos">Disponible</span>
                 </button>`;
             }
             document.getElementById('monthsGrid').innerHTML=html||'<p style="text-align:center;color:var(--gray);padding:20px">No hay turnos disponibles en '+currentYear+'.</p>';
