@@ -579,7 +579,7 @@
             for(const d of dias){
                 const cupos=d.cupos||0;
                 const fechaLabel=new Date(d.fecha+'T12:00:00').toLocaleDateString('es-AR',{day:'numeric',month:'short'});
-                html+=`<div class="day-card" onclick="seleccionarDia('${d.fecha}','${d.nombre}',this)"><div class="day-name">${d.nombre}</div><div class="day-date">${fechaLabel}</div><span class="day-slots${cupos<=2?' low':''}">${cupos} cupo${cupos!==1?'s':''}</span></div>`;
+                html+=`<div class="day-card" onclick="seleccionarDia('${d.fecha}','${d.nombre}',this)"><div class="day-name">${d.nombre}</div><div class="day-date">${fechaLabel}</div></div>`;
             }
             grid.innerHTML=html;
         }
@@ -611,12 +611,6 @@
             if(error||!slots.length){
                 container.innerHTML=`<p style="text-align:center;color:var(--gray);padding:20px">${error?'Error al cargar horarios. Intentá de nuevo.':'No hay horarios disponibles para este día.'}</p>`;
                 return;
-            }
-            // Sincronizar badge del día con conteo real de horarios
-            const activeBadge=document.querySelector('.day-card.active .day-slots');
-            if(activeBadge){
-                activeBadge.textContent=slots.length+' cupo'+(slots.length!==1?'s':'');
-                activeBadge.className='day-slots'+(slots.length<=2?' low':'');
             }
             let html='';
             for(const s of slots){
