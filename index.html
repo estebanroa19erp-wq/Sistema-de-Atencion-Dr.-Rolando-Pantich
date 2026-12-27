@@ -309,7 +309,7 @@
                     </div>
                     <div class="question-title">¿Requiere atención en las próximas 24-48 horas?</div>
                     <div class="btn-group">
-                        <button class="btn-option danger" onclick="document.getElementById('step1').classList.remove('active');document.getElementById('step2').classList.add('active')">
+                        <button class="btn-option danger" onclick="irStep1b()">
                             <i class="fas fa-check"></i>
                             <div>
                                 <div style="font-weight:600">SÍ, ES URGENCIA</div>
@@ -324,8 +324,20 @@
                     </div>
                 </div>
 
+                <div class="form-step" id="step1b">
+                    <div class="progress-bar"><div class="progress-fill" style="width:33%"></div></div>
+                    <h3 style="margin-bottom:16px;text-align:center">Seleccionar día de urgencia</h3>
+                    <p style="font-size:13px;color:var(--gray);text-align:center;margin-bottom:16px">Solo se muestran días con cupos disponibles</p>
+                    <div id="urgenciaDiasGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+                        <div style="text-align:center;color:var(--gray);grid-column:1/-1;padding:20px"><span class="loading"></span> Cargando días...</div>
+                    </div>
+                    <button class="btn-primary btn-danger" id="btnIrStep2" disabled onclick="irStep2Urgencia()">
+                        <i class="fas fa-arrow-right"></i> Continuar
+                    </button>
+                </div>
+
                 <div class="form-step" id="step2">
-                    <div class="progress-bar"><div class="progress-fill" style="width:50%"></div></div>
+                    <div class="progress-bar"><div class="progress-fill" style="width:66%"></div></div>
                     <h3 style="margin-bottom:16px;text-align:center">Complete sus datos</h3>
                     <div class="input-group">
                         <label class="input-label">Nombre *</label>
@@ -369,7 +381,8 @@
                     <div class="success-container">
                         <div class="success-icon"><i class="fas fa-check"></i></div>
                         <div class="success-title">¡Solicitud Recibida!</div>
-                        <p style="color:var(--gray);font-size:14px">La secretaria se contactará al <span class="success-phone" id="successPhone"></span> en menos de <strong>30 minutos</strong>.</p>
+                        <p style="color:var(--gray);font-size:14px">Su turno quedó registrado para <strong id="successFecha"></strong> a las <strong id="successHora"></strong>hs.</p>
+                        <p style="color:var(--gray);font-size:14px;margin-top:8px">La secretaria se contactará al <span class="success-phone" id="successPhone"></span> en menos de <strong>30 minutos</strong> para confirmar.</p>
                         <button class="btn-primary" onclick="cerrarModalUrgencia();location.reload()">ENTENDIDO</button>
                     </div>
                 </div>
@@ -383,18 +396,9 @@
         let state={
             selectedDay:null,
             selectedSlot:null,
-            cuposUrgencia:2,
+            urgenciaFecha:null,
             respuestas:{p1:null,p2:null,p2Extra:null,p3:null,derivado:null,nombreColega:null}
         };
-
-        // Cargar cupos de urgencia desde localStorage
-        if(localStorage.getItem('cuposUrgencia')){
-            state.cuposUrgencia=parseInt(localStorage.getItem('cuposUrgencia'));
-        }
-        if(localStorage.getItem('ultimaFechaUrgencia')!==new Date().toDateString()){
-            state.cuposUrgencia=2;
-            localStorage.setItem('cuposUrgencia',2);
-        }
 
         document.addEventListener('DOMContentLoaded',()=>{
             actualizarBotonUrgencia();
@@ -676,52 +680,103 @@
                 btn.disabled=true;
                 text.textContent='Cupos completos';
                 text.style.color='#FADBD8';
-            }else{
-                text.textContent=`${state.cuposUrgencia} cupo${state.cuposUrgencia>1?'s':''} disponible${state.cuposUrgencia>1?'s':''} hoy`;
             }
         }
 
         function abrirModalUrgencia(){
-            if(state.cuposUrgencia<=0){alert('No hay cupos de urgencia disponibles. En caso de emergencia, acuda a la guardia.');return;}
             document.getElementById('modalUrgencia').classList.add('active');
         }
 
         function cerrarModalUrgencia(){
             document.getElementById('modalUrgencia').classList.remove('active');
+            ['step1','step1b','step2','step3'].forEach(id=>{
+                const el=document.getElementById(id);
+                if(el) el.classList.toggle('active',id==='step1');
+            });
+            document.getElementById('modalHeader').classList.remove('success');
         }
 
-        function enviarUrgencia(){
+        async function irStep1b(){
+            document.getElementById('step1').classList.remove('active');
+            document.getElementById('step1b').classList.add('active');
+            const grid=document.getElementById('urgenciaDiasGrid');
+            grid.innerHTML='<div style="text-align:center;color:var(--gray);grid-column:1/-1;padding:20px"><span class="loading"></span> Cargando días...</div>';
+            document.getElementById('btnIrStep2').disabled=true;
+            state.urgenciaFecha=null;
+            try{
+                const r=await fetch(BOT_URL+'/api/urgencia-dias');
+                const data=await r.json();
+                const dias=data.dias||[];
+                if(!dias.length){
+                    grid.innerHTML='<div style="text-align:center;color:var(--danger);grid-column:1/-1;padding:20px">No hay cupos de urgencia disponibles por el momento.</div>';
+                    return;
+                }
+                const meses=['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+                grid.innerHTML=dias.map(d=>{
+                    const [yyyy,mm,dd]=d.fecha.split('-');
+                    return `<button class="btn-option" onclick="seleccionarUrgenciaFecha('${d.fecha}',this)" style="flex-direction:column;padding:14px 8px;text-align:center">
+                        <strong style="font-size:15px">${parseInt(dd)} ${meses[parseInt(mm)]}</strong>
+                        <span style="font-size:11px;color:var(--gray)">${d.nombre}</span>
+                        <span style="font-size:11px;color:var(--success)">${d.cuposLibres} cupo${d.cuposLibres>1?'s':''}</span>
+                    </button>`;
+                }).join('');
+            }catch{
+                grid.innerHTML='<div style="text-align:center;color:var(--danger);grid-column:1/-1;padding:20px">Error al cargar días. Intentá de nuevo.</div>';
+            }
+        }
+
+        function seleccionarUrgenciaFecha(fecha,el){
+            state.urgenciaFecha=fecha;
+            document.querySelectorAll('#urgenciaDiasGrid .btn-option').forEach(b=>b.classList.remove('selected'));
+            el.classList.add('selected');
+            document.getElementById('btnIrStep2').disabled=false;
+        }
+
+        function irStep2Urgencia(){
+            if(!state.urgenciaFecha)return;
+            document.getElementById('step1b').classList.remove('active');
+            document.getElementById('step2').classList.add('active');
+        }
+
+        async function enviarUrgencia(){
             const nombre=document.getElementById('urgNombre').value.trim();
             const apellido=document.getElementById('urgApellido').value.trim();
             const dni=document.getElementById('urgDni').value.trim();
             const tel=document.getElementById('urgTelefono').value.trim();
             const motivo=document.getElementById('urgMotivo').value.trim();
-            
-            if(!nombre||!apellido||!dni||!tel||!motivo){alert('Complete todos los campos');return;}
-            if(tel.length<10){alert('Teléfono inválido');return;}
-            
-            // Reducir cupos y guardar en localStorage
-            state.cuposUrgencia--;
-            localStorage.setItem('cuposUrgencia',state.cuposUrgencia);
-            localStorage.setItem('ultimaFechaUrgencia',new Date().toDateString());
-            
+            const dispositivo=document.querySelector('input[name="dispositivo"]:checked')?.value||'ninguno';
+            if(!nombre||!apellido||!tel||!motivo){alert('Complete todos los campos obligatorios');return;}
+            if(tel.length<10){alert('Teléfono inválido (10 dígitos)');return;}
+            if(!state.urgenciaFecha){alert('Seleccioná una fecha');return;}
             const btn=document.querySelector('#step2 .btn-danger');
             btn.innerHTML='<span class="loading"></span> Enviando...';
             btn.disabled=true;
-            
-            setTimeout(()=>{
-                actualizarBotonUrgencia();
-                document.getElementById('successPhone').textContent=`11 ${tel}`;
+            try{
+                const resp=await fetch(BOT_URL+'/api/urgencia',{
+                    method:'POST',
+                    headers:{'Content-Type':'application/json'},
+                    body:JSON.stringify({nombre,apellido,dni:dni||'',telefono:tel,motivo,dispositivo,fecha:state.urgenciaFecha})
+                });
+                const data=await resp.json();
+                if(!data.ok){
+                    if(data.error==='sin_cupos_urgencia')alert('Ya no quedan cupos de urgencia para ese día. Elegí otra fecha.');
+                    else alert('Error al enviar. Intentá de nuevo.');
+                    btn.innerHTML='<i class="fas fa-paper-plane"></i> ENVIAR SOLICITUD';
+                    btn.disabled=false;
+                    return;
+                }
+                const [yyyy,mm,dd]=state.urgenciaFecha.split('-');
+                document.getElementById('successFecha').textContent=`${parseInt(dd)}/${parseInt(mm)}/${yyyy}`;
+                document.getElementById('successHora').textContent=data.hora||'20:00';
+                document.getElementById('successPhone').textContent=`+549 ${tel}`;
                 document.getElementById('step2').classList.remove('active');
                 document.getElementById('step3').classList.add('active');
                 document.getElementById('modalHeader').classList.add('success');
-                
-                enviarNotificacionEmail({nombre,apellido,dni,tel,motivo});
-            },1500);
-        }
-
-        async function enviarNotificacionEmail(datos){
-            try{await fetch(BOT_URL+'/api/urgencia',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nombre:datos.nombre,apellido:datos.apellido,dni:datos.dni||'',telefono:datos.tel,motivo:datos.motivo})});}catch{}
+            }catch{
+                alert('Error de conexión. Intentá de nuevo.');
+                btn.innerHTML='<i class="fas fa-paper-plane"></i> ENVIAR SOLICITUD';
+                btn.disabled=false;
+            }
         }
 
         window.onclick=e=>{
